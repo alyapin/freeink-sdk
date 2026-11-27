@@ -31,6 +31,8 @@ struct ListItem {
   const char *sectionHeading = nullptr;
   // Emphasize this label without changing row interactivity or list-wide bold text.
   bool bold = false;
+  // Label inset from the row's leading edge in px, as for a nested contents entry.
+  uint8_t indent = 0;
   // Glyph at the trailing end of the value slot, after the value text if any.
   // A pointer keeps ListItem small for long lists that never use it.
   const BitmapRef *valueIcon = nullptr;
@@ -475,7 +477,7 @@ inline ListRowLayout measureListRow(const DrawTarget &target, AssetResolver *ass
   const int16_t iconSize = icon ? (props.iconSize > 0 ? props.iconSize : icon.width) : 0;
   const int16_t contentWidth = static_cast<int16_t>(width - sidePad * 2 -
                                                    (icon ? iconSize + props.textGap : 0));
-  result.labelWidth = contentWidth;
+  result.labelWidth = static_cast<int16_t>(contentWidth - item.indent);
   if (item.toggle) {
     result.valueWidth = props.toggleWidth < 18 ? 18 : props.toggleWidth;
   } else if (item.value || item.valueIcon) {
@@ -928,8 +930,8 @@ void list(Frame<MaxInteractions> &frame, Rect rect, const ListProps &props) {
     }
 
     availW = layout.labelWidth;
-    if (props.rtl)
-      labelX = static_cast<int16_t>(band.right() - availW);
+    labelX = props.rtl ? static_cast<int16_t>(band.right() - item.indent - availW)
+                       : static_cast<int16_t>(band.x + item.indent);
 
     if (props.rtl && !props.centerSingleLine)
       labelStyle.align = TextAlign::Right;

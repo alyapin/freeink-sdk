@@ -1449,6 +1449,39 @@ void testListExactFitAndPreviewGeometry() {
   CHECK_EQ(measured.height, 44);
 }
 
+// A nested row (a chapter under its part in a contents list) insets its label;
+// the row and its touch target keep the full width.
+void testListItemIndent() {
+  for (const bool rtl : {false, true}) {
+    FakeDrawTarget draw;
+    const DeviceContext device = makeDevice();
+    InputSnapshot input;
+    InteractionBuffer<16> hits;
+    Frame<16> frame(draw, device, input, hits);
+    ListItem items[2]{};
+    items[0].label = "Part";
+    items[1].label = "Chapter";
+    items[1].indent = 16;
+    ListProps props;
+    props.items = items;
+    props.count = 2;
+    props.rtl = rtl;
+    list(frame, Rect{0, 0, 200, 200}, props);
+    Rect labels[2]{};
+    int found = 0;
+    for (size_t i = 0; i < draw.opCount && found < 2; ++i)
+      if (draw.ops[i].kind == FakeDrawTarget::Op::Text) labels[found++] = draw.ops[i].rect;
+    CHECK_EQ(found, 2);
+    CHECK_EQ(labels[1].width, labels[0].width - 16);
+    if (rtl) {
+      CHECK_EQ(labels[1].right(), labels[0].right() - 16);
+    } else {
+      CHECK_EQ(labels[1].x, labels[0].x + 16);
+    }
+    CHECK_EQ(hits.data()[1].rect.width, hits.data()[0].rect.width);
+  }
+}
+
 // A preview must be a pixel-for-pixel crop of the full row, in either text
 // direction and every panel orientation, without touching footer pixels.
 void testListPreviewPixels() {
@@ -6032,6 +6065,7 @@ int main() {
   testComponentStyleOverrides();
   testRuntimeGridSpans();
   testRect();
+  testListItemIndent();
   testDisplayTarget();
   testDisplayTargetAlphaFont();
   testCenteredDigitInk();
