@@ -422,7 +422,8 @@ bool probeSaysUltraChip(uint8_t verOut[5]) {
 }
 
 // The panel cannot change while the chip is in deep sleep, so a wake reuses the
-// last conclusive probe of this power session. Every other reset probes again.
+// last probe of this power session that identified the part. Every other reset
+// probes again.
 constexpr uint32_t PROBE_CACHE_MAGIC = 0x50524f42;  // 'PROB'
 struct ProbeCache {
   uint32_t magic;
@@ -435,7 +436,10 @@ RTC_NOINIT_ATTR ProbeCache g_probeCache;
 
 }  // namespace
 
-static bool probeAndApplyDisplayController() {
+// `cacheable` is set only when the controller came from a recognized VER ID or
+// from two agreeing passes, never from a single read or a fallback policy.
+static bool probeAndApplyDisplayController(bool& cacheable) {
+  cacheable = false;
   // Decide from the live display-bus probe — the ground truth. The OEM NVS
   // hw_calib/screenType is read only for diagnostics: it's unreliable in the
   // field (a full-flash from another unit overwrites it, so it can name the wrong
@@ -471,6 +475,7 @@ static bool probeAndApplyDisplayController() {
           is8179 ? BoardConfig::DisplayController::UC8179 : BoardConfig::DisplayController::UC8279;
       BoardConfig::ACTIVE.displayControllerVariant = id;
       g_probeDiag.promoted = true;
+      cacheable = true;
       if (Serial)
         Serial.printf("[%lu] [XTDET] X4C: VER probe id=%02X -> %s\n", millis(), id, is8179 ? "UC8179" : "UC8279");
       return true;
@@ -511,7 +516,13 @@ static bool probeAndApplyDisplayController() {
 
   uint8_t ver[5] = {0};
   const bool ultraChip = probeSaysUltraChip(ver);
-  if (!ultraChip) return false;
+  if (!ultraChip) {
+    // The stock single-read protocol's all-high 0xFF only assumes the default.
+    cacheable = g_probeDiag.verdict == static_cast<uint8_t>(DisplayControllerVerdict::PrimaryAssumed) &&
+                g_probeDiag.verBytesRead == 5;
+    return false;
+  }
+  cacheable = true;
 
   // Promote the profile's default controller to its UltraChip sibling.
   switch (BoardConfig::ACTIVE.displayController) {
@@ -522,6 +533,7 @@ static bool probeAndApplyDisplayController() {
       // (observed VER=00 00 01 FF FF).
       const uint8_t lutVer = ver[2];
       g_probeDiag.promoted = true;
+      cacheable = verIdIsUc8279(lutVer) || verIdIsUc8179(lutVer);
       if (verIdIsUc8279(lutVer)) {
         BoardConfig::ACTIVE.displayController = BoardConfig::DisplayController::UC8279;
         BoardConfig::ACTIVE.displayControllerVariant = lutVer;
@@ -557,9 +569,9 @@ bool applyXteinkDisplayController() {
       Serial.printf("[%lu] [XTDET] wake: cached controller %u\n", millis(), unsigned(g_probeCache.controller));
     return g_probeCache.promoted;
   }
-  const bool promoted = probeAndApplyDisplayController();
-  const bool conclusive = g_probeDiag.verdict != static_cast<uint8_t>(DisplayControllerVerdict::Inconclusive);
-  g_probeCache = {conclusive ? PROBE_CACHE_MAGIC : 0, board, BoardConfig::ACTIVE.displayController,
+  bool cacheable = false;
+  const bool promoted = probeAndApplyDisplayController(cacheable);
+  g_probeCache = {cacheable ? PROBE_CACHE_MAGIC : 0, board, BoardConfig::ACTIVE.displayController,
                   BoardConfig::ACTIVE.displayControllerVariant, promoted};
   return promoted;
 }

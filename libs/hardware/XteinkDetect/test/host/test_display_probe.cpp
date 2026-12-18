@@ -83,6 +83,7 @@ esp_reset_reason_t esp_reset_reason() { return resetReason; }
 int main() {
   using namespace freeink;
   using B = BoardConfig::Board;
+#if FREEINK_DEVICE_X3
   using V = DisplayControllerVerdict;
   uint8_t ver[5] = {9,9,9,9,9}, flg = 9;
 
@@ -161,7 +162,7 @@ int main() {
   reset(B::XteinkX3, {0,0,0x66});
   assert(applyXteinkDisplayController());
   checkX3Wire();
-  // The default controller (floating bus) is cached too.
+  // The two-pass default verdict (floating bus) is cached too.
   resetReason = ESP_RST_POWERON;
   reset(B::XteinkX4, {0xff,0xff,0xff,0xff,0xff}, false);
   replies[0x71] = {0xff};
@@ -185,5 +186,46 @@ int main() {
   reset(B::XteinkX3, {0,0,0x66});
   assert(applyXteinkDisplayController());
   checkX3Wire();
+  // Selections that rest on a single all-high read or an unrecognized ID are not cached.
+  resetReason = ESP_RST_POWERON;
+  reset(B::XteinkX3, {0xff,0xff,0xff});
+  assert(!applyXteinkDisplayController());
+  resetReason = ESP_RST_DEEPSLEEP;
+  reset(B::XteinkX3, {0,0,0x66});
+  assert(applyXteinkDisplayController());
+  checkX3Wire();
+  resetReason = ESP_RST_POWERON;
+  reset(B::XteinkX4, {0,0,0x55,0xff,0xff}, false);
+  assert(applyXteinkDisplayController());
+  assert(BoardConfig::ACTIVE.displayController == BoardConfig::DisplayController::UC8179);
+  resetReason = ESP_RST_DEEPSLEEP;
+  reset(B::XteinkX4, {0,0,0x02,0xff,0xff}, false);
+  assert(applyXteinkDisplayController());
+  assert(!commands.empty());
+  assert(BoardConfig::ACTIVE.displayController == BoardConfig::DisplayController::UC8279);
   std::puts("X3 stock protocol and X4 regression checks passed");
+#endif
+#if FREEINK_DEVICE_X4CLASSIC
+  // X4C: a recognized VER ID is reused on wake; the 0xFF -> UC8279 default is not.
+  resetReason = ESP_RST_POWERON;
+  reset(B::XteinkX4Classic, {0,0,0x68});
+  assert(applyXteinkDisplayController());
+  checkX3Wire();
+  resetReason = ESP_RST_DEEPSLEEP;
+  reset(B::XteinkX4Classic, {0,0,0x68});
+  assert(applyXteinkDisplayController());
+  assert(commands.empty() && resets.empty() && holds == 0 && now == 0);
+  assert(BoardConfig::ACTIVE.displayController == BoardConfig::DisplayController::UC8279);
+  assert(BoardConfig::ACTIVE.displayControllerVariant == 0x68);
+  resetReason = ESP_RST_POWERON;
+  reset(B::XteinkX4Classic, {0xff,0xff,0xff});
+  assert(applyXteinkDisplayController());
+  assert(BoardConfig::ACTIVE.displayController == BoardConfig::DisplayController::UC8279);
+  resetReason = ESP_RST_DEEPSLEEP;
+  reset(B::XteinkX4Classic, {0,0,0x01});
+  assert(applyXteinkDisplayController());
+  checkX3Wire();
+  assert(BoardConfig::ACTIVE.displayController == BoardConfig::DisplayController::UC8179);
+  std::puts("X4C probe cache checks passed");
+#endif
 }
