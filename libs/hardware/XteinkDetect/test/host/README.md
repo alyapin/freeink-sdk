@@ -20,8 +20,9 @@ time, I2C, and NVS stubs. The simulated display rejects reads on the wrong clock
 phase or with the wrong SDA mode and records command bytes, reset timestamps,
 read lengths, and pin release. It covers stock X3 ID selection, absent FLG/MTP,
 delayed/stuck BUSY, unknown IDs, direct X3 probing with the X4 boot profile,
-controller promotion, and unchanged X4 VER/FLG/MTP transactions.
+controller promotion, unchanged X4 VER/FLG/MTP transactions, and the reuse of a
+conclusive verdict on a deep-sleep wake.
 
 This verifies host protocol behavior, not the electrical behavior of a physical
-display. Test affected hardware with the new `[XTDET] X3 stock probe` log,
-including cold boots and sleep/wake.
+display. Test affected hardware with the new `[XTDET] X3 stock probe` log on
+cold boots and `[XTDET] wake: cached controller` after sleep/wake.

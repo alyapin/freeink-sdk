@@ -4,6 +4,7 @@
 #include <BoardConfig.h>
 #include <Wire.h>
 #include <driver/gpio.h>
+#include <esp_system.h>
 
 #include <string.h>
 
@@ -420,9 +421,21 @@ bool probeSaysUltraChip(uint8_t verOut[5]) {
   return v == DisplayControllerVerdict::Uc81xxConfirmed;
 }
 
+// The panel cannot change while the chip is in deep sleep, so a wake reuses the
+// last conclusive probe of this power session. Every other reset probes again.
+constexpr uint32_t PROBE_CACHE_MAGIC = 0x50524f42;  // 'PROB'
+struct ProbeCache {
+  uint32_t magic;
+  BoardConfig::Board board;
+  BoardConfig::DisplayController controller;
+  uint8_t variant;
+  bool promoted;
+};
+RTC_NOINIT_ATTR ProbeCache g_probeCache;
+
 }  // namespace
 
-bool applyXteinkDisplayController() {
+static bool probeAndApplyDisplayController() {
   // Decide from the live display-bus probe — the ground truth. The OEM NVS
   // hw_calib/screenType is read only for diagnostics: it's unreliable in the
   // field (a full-flash from another unit overwrites it, so it can name the wrong
@@ -532,6 +545,23 @@ bool applyXteinkDisplayController() {
     default:
       return false;  // already an UltraChip part (or a non-sibling default)
   }
+}
+
+bool applyXteinkDisplayController() {
+  const BoardConfig::Board board = BoardConfig::ACTIVE.board;
+  if (esp_reset_reason() == ESP_RST_DEEPSLEEP && g_probeCache.magic == PROBE_CACHE_MAGIC &&
+      g_probeCache.board == board) {
+    BoardConfig::ACTIVE.displayController = g_probeCache.controller;
+    BoardConfig::ACTIVE.displayControllerVariant = g_probeCache.variant;
+    if (Serial)
+      Serial.printf("[%lu] [XTDET] wake: cached controller %u\n", millis(), unsigned(g_probeCache.controller));
+    return g_probeCache.promoted;
+  }
+  const bool promoted = probeAndApplyDisplayController();
+  const bool conclusive = g_probeDiag.verdict != static_cast<uint8_t>(DisplayControllerVerdict::Inconclusive);
+  g_probeCache = {conclusive ? PROBE_CACHE_MAGIC : 0, board, BoardConfig::ACTIVE.displayController,
+                  BoardConfig::ACTIVE.displayControllerVariant, promoted};
+  return promoted;
 }
 
 #else  // no probe-capable profile in this build

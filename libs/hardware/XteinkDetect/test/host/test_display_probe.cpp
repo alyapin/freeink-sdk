@@ -2,6 +2,7 @@
 #include <Arduino.h>
 #include <BoardConfig.h>
 #include <XteinkDetect.h>
+#include <esp_system.h>
 #include <array>
 #include <cassert>
 #include <cstdio>
@@ -19,6 +20,7 @@ std::vector<int> resetLevels;
 int command, commandBits, readBits, samples, holds;
 bool sampleHigh;
 auto pins = BoardConfig::XTEINK_X3.display;
+esp_reset_reason_t resetReason = ESP_RST_POWERON;
 
 void reset(BoardConfig::Board board, std::vector<uint8_t> ver, bool high = true) {
   BoardConfig::selectDevice(board);
@@ -76,6 +78,7 @@ int digitalRead(int pin) {
 void delay(unsigned long ms) { now += ms; }
 void delayMicroseconds(unsigned int) {}
 unsigned long millis() { return now; }
+esp_reset_reason_t esp_reset_reason() { return resetReason; }
 
 int main() {
   using namespace freeink;
@@ -144,5 +147,43 @@ int main() {
   reset(B::XteinkX3, {0,0,0x66});
   assert(detectXteinkDisplayController() == V::Uc81xxConfirmed);
   checkX3Wire();  // previous X4 MTP/status must not leak into the X3 snapshot
+
+  // A deep-sleep wake reuses the last conclusive verdict without touching the bus.
+  reset(B::XteinkX4, {0,0,0x68,0xff,0xff}, false);
+  assert(applyXteinkDisplayController());
+  reset(B::XteinkX4, {0,0,0x68,0xff,0xff}, false);
+  resetReason = ESP_RST_DEEPSLEEP;
+  assert(applyXteinkDisplayController());
+  assert(commands.empty() && resets.empty() && holds == 0 && now == 0);
+  assert(BoardConfig::ACTIVE.displayController == BoardConfig::DisplayController::UC8279);
+  assert(BoardConfig::ACTIVE.displayControllerVariant == 0x68);
+  // A verdict cached for another profile is not reused.
+  reset(B::XteinkX3, {0,0,0x66});
+  assert(applyXteinkDisplayController());
+  checkX3Wire();
+  // The default controller (floating bus) is cached too.
+  resetReason = ESP_RST_POWERON;
+  reset(B::XteinkX4, {0xff,0xff,0xff,0xff,0xff}, false);
+  replies[0x71] = {0xff};
+  assert(!applyXteinkDisplayController());
+  reset(B::XteinkX4, {}, false);
+  resetReason = ESP_RST_DEEPSLEEP;
+  assert(!applyXteinkDisplayController());
+  assert(commands.empty() && now == 0);
+  assert(BoardConfig::ACTIVE.displayController == BoardConfig::DisplayController::SSD1677);
+  // Inconclusive verdicts are not cached, and only a deep-sleep wake reuses one.
+  resetReason = ESP_RST_POWERON;
+  reset(B::XteinkX3, {0xff,0xff,0x68});
+  assert(!applyXteinkDisplayController());
+  resetReason = ESP_RST_DEEPSLEEP;
+  reset(B::XteinkX3, {0xff,0xff,0x68});
+  assert(!applyXteinkDisplayController());
+  checkX3Wire();
+  reset(B::XteinkX3, {0,0,0x66});
+  assert(applyXteinkDisplayController());
+  resetReason = ESP_RST_SW;
+  reset(B::XteinkX3, {0,0,0x66});
+  assert(applyXteinkDisplayController());
+  checkX3Wire();
   std::puts("X3 stock protocol and X4 regression checks passed");
 }

@@ -108,8 +108,10 @@ const XteinkDisplayProbeDiag& getXteinkDisplayProbeDiag();
 // it is unreliable in the field (a full-flash from another unit overwrites that
 // namespace and can name the wrong panel). Leaves the profile's default
 // controller in place when the probe doesn't confirm an UltraChip part. Returns
-// true iff the controller was promoted. Call before FreeInkDisplay::begin(). In
-// builds without a probe-capable profile this is a no-op returning false.
+// true iff the controller was promoted. A deep-sleep wake reuses the last
+// conclusive verdict from RTC memory instead of probing; every other reset
+// probes. Call before FreeInkDisplay::begin(). In builds without a
+// probe-capable profile this is a no-op returning false.
 bool applyXteinkDisplayController();
 
 // Convenience: run detectXteinkIsX3(), set BoardConfig::ACTIVE to the matching

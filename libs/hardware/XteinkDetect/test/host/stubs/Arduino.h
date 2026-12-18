@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <cstddef>
 #include <initializer_list>
+#define RTC_NOINIT_ATTR
 constexpr int HIGH=1, LOW=0, INPUT=1, OUTPUT=3, INPUT_PULLUP=5;
 void pinMode(int,int);
 void digitalWrite(int,int);
