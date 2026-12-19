@@ -296,6 +296,8 @@ void FreeInkDisplay::begin() {
   _driver->begin(_bus);
 }
 
+uint32_t FreeInkDisplay::spiHz() const { return _driver && !_driver->usesExternalBus() ? _bus.spiHz() : 0; }
+
 // ============================================================================
 // Framebuffer composition (facade-owned; no driver involvement)
 // ============================================================================

@@ -39,7 +39,9 @@ class EpdBus {
   bool transaction=false;
   unsigned waits=0;
   void clear() { assert(!transaction); writes.clear(); waits=0; }
-  void begin(const EpdPins&, uint32_t, BusyPolarity, int8_t=-1, int8_t=-1) {}
+  uint32_t hz=0;
+  void begin(const EpdPins&, uint32_t spiHz, BusyPolarity, int8_t=-1, int8_t=-1) { hz=spiHz; }
+  uint32_t spiHz() const { return hz; }
   void cmd(uint8_t c) { assert(!transaction); writes.push_back({c,{}}); }
   void data(uint8_t b) { data(&b,1); }
   void data(const uint8_t* p, uint16_t n) {

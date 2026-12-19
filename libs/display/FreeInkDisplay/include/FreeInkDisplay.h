@@ -306,6 +306,9 @@ class FreeInkDisplay {
     _bus.setBusyWaitSliceHook(sliceHook);
   }
 
+  // Clock the native display bus was opened at; 0 when the driver owns its bus.
+  uint32_t spiHz() const;
+
   // Access to frame buffer
   uint8_t* getFrameBuffer() const { return frameBuffer; }
   bool framebufferReady() const { return frameBuffer != nullptr; }

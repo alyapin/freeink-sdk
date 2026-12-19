@@ -135,6 +135,7 @@ static void testAsyncFrame() {
   FreeInkDisplay display(12,11,13,18,14,6);
   display._driver=&driver;
   display.begin();
+  assert(display.spiHz()==driver.spiHz());
   const auto submitted=frame(27), redrawn=frame(94);
   std::memcpy(display.getFrameBuffer(),submitted.data(),submitted.size());
   display.displayBufferAsync(FreeInkDisplay::FAST_REFRESH);
