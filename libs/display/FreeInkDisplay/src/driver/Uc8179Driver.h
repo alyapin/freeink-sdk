@@ -121,6 +121,12 @@ class Uc8179Driver : public PanelDriver {
   // after AA. The generic reader path does not call displayGrayscaleBase(), so
   // display() routes its post-AA Fast base here as well.
   void transitionGrayscaleBase(EpdBus& bus, const uint8_t* fb, bool turnOff);
+  // Write the B/W base that transitionGrayscaleBase() left owed into DTM1 if
+  // the next refresh reads the old plane. Call before _grayBase is overwritten.
+  void restoreOldPlane(EpdBus& bus, bool needOldPlane);
+  // Write the B/W base that displayGray() left owed into DTM2. Call before
+  // _grayBase is overwritten or a refresh activates without a new DTM2.
+  void restoreNewPlane(EpdBus& bus);
 
   const Uc8179Config& _cfg;
 
@@ -152,9 +158,14 @@ class Uc8179Driver : public PanelDriver {
   // True once the OLD plane (0x10) holds a valid previous displayed frame, so a
   // differential partial or stock AA base transition has a real baseline.
   bool _oldPlaneValid = false;
-  // True when both controller planes have been restored to the displayed B/W
-  // base. False while an ordinary refresh or AA selector upload is in flight.
+  // True when both controller planes hold (or owe) the displayed B/W base.
+  // False while an ordinary refresh or AA selector upload is in flight.
   bool _bwPlanesSynced = false;
+  // Set when a write of the B/W base to DTM1 (after a post-AA transition) or
+  // DTM2 (after AA) was skipped because the next upload normally overwrites
+  // it. _grayBase holds the owed base; at most one plane is owed at a time.
+  bool _oldPlaneOwed = false;
+  bool _newPlaneOwed = false;
   // Set after every grayscale refresh. The next ordinary Fast B/W paint uses
   // stock's non-flashing XTF_PRE_BW_MID transition instead of DU. Explicit Half
   // remains the complement-driven GC scrub for periodic and sleep cleanup.

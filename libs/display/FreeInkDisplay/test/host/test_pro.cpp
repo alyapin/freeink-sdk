@@ -434,6 +434,93 @@ static void testUc8179GrayShadeSplit() {
   free(driver._grayBase);
 }
 
+// A refresh that reads DTM1 must find the shown B/W base there, but the post-AA
+// transition leaves DTM1 to the AA upload and AA leaves DTM2 to the next base.
+static void testUc8179OldPlaneRestore() {
+  Uc8179Driver d;
+  EpdBus bus;
+  d.begin(bus);
+  const auto plane = [&d](const Bytes& fb, bool invert = false) {
+    EpdBus tmp;
+    d.streamPlane(tmp, 0x10, fb.data(), invert);
+    return tmp.writes[0].bytes;
+  };
+  const auto ramAt = [&bus](size_t from) {  // (DTM1, DTM2) at each activation
+    std::vector<std::pair<Bytes, Bytes>> ram;
+    Bytes dtm1, dtm2;
+    for (size_t i = 0; i < bus.writes.size(); ++i) {
+      const auto& w = bus.writes[i];
+      if (w.command == 0x10) dtm1 = w.bytes;
+      if (w.command == 0x13) dtm2 = w.bytes;
+      if (w.command == 0x12 && i >= from) ram.push_back({dtm1, dtm2});
+    }
+    return ram;
+  };
+  const auto planesFrom = [&bus](size_t from) {
+    std::vector<uint8_t> commands;
+    for (size_t i = from; i < bus.writes.size(); ++i) {
+      const auto c = bus.writes[i].command;
+      if (c == 0x10 || c == 0x12 || c == 0x13) commands.push_back(c);
+    }
+    return commands;
+  };
+  const auto page = [&](unsigned seed, RefreshMode mode) {
+    const auto base = frame(seed), r = frame(seed + 1), r2 = frame(seed + 2);
+    Bytes lsb(base.size()), msb(base.size());
+    for (size_t i = 0; i < base.size(); ++i) {
+      msb[i] = uint8_t(~base[i] & r[i]);
+      lsb[i] = uint8_t(msb[i] & r2[i]);
+    }
+    d.beginGrayscale(bus, base.data(), GrayscaleMode::Overlay, mode, false);
+    d.copyGrayscaleLsb(bus, lsb.data());
+    d.copyGrayscaleMsb(bus, msb.data());
+    d.displayGray(bus, msb.data(), false, nullptr, false);
+    d.cleanupGrayscaleBuffers(bus, base.data());
+    return base;
+  };
+  const auto first = page(1, RefreshMode::Half);
+  size_t mark = bus.writes.size();
+  const auto second = page(5, RefreshMode::Fast);
+  assert((planesFrom(mark) == std::vector<uint8_t>{0x13, 0x12, 0x10, 0x13, 0x12, 0x10}));
+  auto ram = ramAt(mark);
+  assert(ram.size() == 2 && ram[0].first == plane(first) && ram[0].second == plane(second));
+  assert(lastPlane(bus, 0x10) == plane(second));
+
+  // Home after AA: the transition owes DTM1 and the next Fast writes it first.
+  const auto home = frame(9), menu = frame(10);
+  mark = bus.writes.size();
+  d.display(bus, home.data(), nullptr, RefreshMode::Fast, false);
+  assert(d._oldPlaneOwed);
+  d.display(bus, menu.data(), nullptr, RefreshMode::Fast, false);
+  assert((planesFrom(mark) == std::vector<uint8_t>{0x13, 0x12, 0x10, 0x13, 0x12, 0x10}));
+  ram = ramAt(mark);
+  assert(ram.size() == 2 && ram[0].first == plane(second) && ram[0].second == plane(home));
+  assert(ram[1].first == plane(home) && ram[1].second == plane(menu));
+
+  // Half rewrites DTM1 itself, so the owed base is dropped.
+  page(13, RefreshMode::Fast);
+  d.display(bus, home.data(), nullptr, RefreshMode::Fast, false);
+  mark = bus.writes.size();
+  d.display(bus, menu.data(), nullptr, RefreshMode::Half, false);
+  assert(!d._oldPlaneOwed);
+  assert((planesFrom(mark) == std::vector<uint8_t>{0x13, 0x10, 0x12, 0x10}));
+  ram = ramAt(mark);
+  assert(ram.size() == 1 && ram[0].first == plane(menu, true) && ram[0].second == plane(menu));
+
+  // A gray refresh without a new MSB upload still finds the base in DTM2.
+  const auto third = page(21, RefreshMode::Fast);
+  mark = bus.writes.size();
+  d.displayGray(bus, third.data(), false, nullptr, false);
+  ram = ramAt(mark);
+  assert(ram.size() == 1 && ram[0].first == plane(third) && ram[0].second == plane(third));
+
+  page(17, RefreshMode::Fast);
+  d.display(bus, home.data(), nullptr, RefreshMode::Fast, false);
+  d.deepSleep(bus);
+  assert(!d._oldPlaneOwed);
+  free(d._grayBase);
+}
+
 template<class Driver>
 static void testDirectSleep() {
   Driver driver;
@@ -625,6 +712,7 @@ int main(int argc, char** argv) {
     return 0;
   }
   testUc8179GrayShadeSplit();
+  testUc8179OldPlaneRestore();
   testUc8279X4WaveformSelection();
   testDirectSleep<Uc8179Driver>();
   testDirectSleep<Uc8279X4Driver>();
