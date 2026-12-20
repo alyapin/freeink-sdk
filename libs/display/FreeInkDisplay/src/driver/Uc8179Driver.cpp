@@ -256,7 +256,7 @@ void Uc8179Driver::display(EpdBus& bus, const uint8_t* fb, const uint8_t* prev, 
   // for its B/W base. After an AA page, route that base through stock's
   // non-flashing previous->current transition; promoting it to GC fixed the
   // charge but caused a full flash on every page.
-  if (mode == RefreshMode::Fast && _redriveAfterGray && _grayRefreshedOnce && _oldPlaneValid && !_needFullClear) {
+  if (redrivesGrayBase(mode)) {
     transitionGrayscaleBase(bus, fb, turnOff);
     return;
   }

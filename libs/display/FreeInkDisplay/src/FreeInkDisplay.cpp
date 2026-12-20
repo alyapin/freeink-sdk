@@ -712,6 +712,13 @@ void FreeInkDisplay::displayAsyncImpl(RefreshMode mode, bool turnOffScreen, bool
     displayBuffer(mode, turnOffScreen);
     return;
   }
+  // A mode the driver paints with its own blocking sequence (UC8179's first
+  // Fast after AA) cannot be split without painting something else.
+  // Shadow-free callers keep the plain deferred start they were built on.
+  if (!noShadow && !_driver->displayStartMatches(toInternal(mode))) {
+    displayBuffer(mode, turnOffScreen);
+    return;
+  }
   DisplayPmLock pmLock;
   syncPendingAsync();
 #ifdef EINK_DISPLAY_SINGLE_BUFFER_MODE

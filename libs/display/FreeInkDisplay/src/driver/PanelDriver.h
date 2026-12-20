@@ -91,6 +91,13 @@ class PanelDriver {
     (void)bus;
     (void)fb;
   }
+  // False when display() paints `mode` with another sequence than
+  // displayStart() + displayFinish() (UC8179's post-AA transition), so a
+  // deferred refresh would not match the blocking one.
+  virtual bool displayStartMatches(RefreshMode mode) const {
+    (void)mode;
+    return true;
+  }
 
   // Re-seed the controller's host-managed previous-frame plane (SSD1677 RED RAM)
   // with `buf`, WITHOUT triggering a refresh. A dual-buffer fast refresh only

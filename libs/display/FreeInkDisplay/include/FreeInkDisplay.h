@@ -166,7 +166,8 @@ class FreeInkDisplay {
   // waits out a pending async refresh first. In single-buffer mode this costs
   // one extra frame buffer (lazily heap-allocated) holding the last-displayed
   // frame as the differential baseline; if that allocation fails it falls
-  // back to the blocking path.
+  // back to the blocking path. So does a mode the driver paints with its own
+  // blocking sequence (UC8179's first Fast after grayscale).
   void displayBufferAsync(RefreshMode mode = FAST_REFRESH);
   // Async refresh without the single-buffer shadow (no extra RAM). The caller
   // promises (a) not to touch the framebuffer until the refresh completes
