@@ -27,7 +27,9 @@ class SdmmcBlockDevice : public FsBlockDeviceInterface {
  public:
   // Bring up the SDMMC host + slot from the board's pin map and initialise the
   // card. Returns false (and leaves the device unusable) on any failure.
-  bool begin(const BoardConfig::SdmmcPins& pins);
+  // cardUnpowered: the enable has held the card off since before this boot, so
+  // the first attempt's off phase counts that time instead of waiting it out.
+  bool begin(const BoardConfig::SdmmcPins& pins, bool cardUnpowered = false);
   void end() override;
 
   bool isBusy() override { return false; }
