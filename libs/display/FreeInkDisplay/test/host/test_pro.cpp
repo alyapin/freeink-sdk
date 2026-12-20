@@ -172,6 +172,48 @@ static void testAsyncFrame() {
   free(driver._grayBase);
 }
 
+// A shadowed deferred refresh must send what displayBuffer() sends. After AA,
+// UC8179 paints Fast with a blocking transition, so that entry stays blocking;
+// the shadow-free entry keeps its deferred start.
+static void testUc8179DeferredMatchesBlocking() {
+  enum Entry { Blocking, Shadowed, NoShadow };
+  const auto submitted=frame(41), redrawn=frame(42);
+  const auto run=[&](Entry entry, bool afterGray, FreeInkDisplay::RefreshMode mode) {
+    Uc8179Driver driver;
+    FreeInkDisplay display(12,11,13,18,14,6);
+    display._driver=&driver;
+    display.begin();
+    driver._needFullClear=false;
+    driver._oldPlaneValid=true;
+    driver._grayRefreshedOnce=afterGray;
+    driver._redriveAfterGray=afterGray;
+    std::memcpy(display.getFrameBuffer(),submitted.data(),submitted.size());
+    display._bus.clear();
+    if (entry==Blocking) display.displayBuffer(mode);
+    else if (entry==Shadowed) display.displayBufferAsync(mode);
+    else display.displayBufferAsyncNoShadow(mode);
+    const bool pending=display.isRefreshPending();
+    if (entry==Shadowed) std::memcpy(display.getFrameBuffer(),redrawn.data(),redrawn.size());
+    display.completeDisplay();
+    std::vector<std::pair<uint8_t,Bytes>> writes;
+    for (const auto& w : display._bus.writes) writes.push_back({w.command,w.bytes});
+    display.releaseBuffers();
+    free(driver._grayBase);
+    return std::make_pair(pending,writes);
+  };
+  for (auto mode : {FreeInkDisplay::FAST_REFRESH,FreeInkDisplay::HALF_REFRESH,FreeInkDisplay::FULL_REFRESH}) {
+    for (bool afterGray : {false,true}) {
+      const auto blocking=run(Blocking,afterGray,mode);
+      const auto shadowed=run(Shadowed,afterGray,mode);
+      assert(!blocking.first);
+      assert(shadowed.first==!(afterGray && mode==FreeInkDisplay::FAST_REFRESH));
+      assert(shadowed.second==blocking.second);
+    }
+  }
+  const auto noShadow=run(NoShadow,true,FreeInkDisplay::FAST_REFRESH);
+  assert(noShadow.first && noShadow.second!=run(Blocking,true,FreeInkDisplay::FAST_REFRESH).second);
+}
+
 // A driver with no grayscale implementation must never advertise support.
 class BwOnlyDriver : public PanelDriver {
  public:
@@ -728,5 +770,6 @@ int main(int argc, char** argv) {
   testSsd();
   testAsyncFrame<Uc8179Driver>();
   testAsyncFrame<Uc8279X4Driver>();
+  testUc8179DeferredMatchesBlocking();
   std::puts("Pro plane bytes, transaction counts, clean refreshes, power state and async frame ownership passed");
 }

@@ -71,6 +71,7 @@ class Uc8179Driver : public PanelDriver {
   bool displayStart(EpdBus& bus, const uint8_t* fb, const uint8_t* prev, RefreshMode mode, bool turnOff) override;
   void displayFinish(EpdBus& bus, const uint8_t* fb) override;
   bool supportsAsyncDisplay() const override { return true; }
+  bool displayStartMatches(RefreshMode mode) const override { return !redrivesGrayBase(mode); }
 
   void requestResync(uint8_t settlePasses) override;
   void skipInitialResync() override;
@@ -102,6 +103,10 @@ class Uc8179Driver : public PanelDriver {
   void cleanupGrayscaleBuffers(EpdBus& bus, const uint8_t* bw) override;
 
  private:
+  // display() sends this Fast through transitionGrayscaleBase().
+  bool redrivesGrayBase(RefreshMode mode) const {
+    return mode == RefreshMode::Fast && _redriveAfterGray && _grayRefreshedOnce && _oldPlaneValid && !_needFullClear;
+  }
   void initController(EpdBus& bus);
   void startBwRefresh(EpdBus& bus, bool fast);
   void configureDirectGrayscale(EpdBus &bus);
