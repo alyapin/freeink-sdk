@@ -191,6 +191,10 @@ class InputManager {
   // of wasAnyPressed/Released) for resetting idle/sleep timers and restoring
   // CPU frequency. False on non-touch boards.
   bool wasTouchActivity() const;
+  // True while the GT911 holds a report (contact, release or home key) the next
+  // #update() will read. One I2C read that consumes nothing, so work that blocks
+  // the loop can poll it to stop. False on other controllers.
+  bool touchReportPending();
   // True on the press edge of the GT911 capacitive home key (controllers
   // without one never report it). Cleared each #update().
   bool wasHomeKeyPressed() const;

@@ -735,6 +735,17 @@ InputManager::TouchSnapshot InputManager::getTouchSnapshot() const {
 #endif
 }
 
+bool InputManager::touchReportPending() {
+#if FREEINK_TOUCH_GT911
+  if (!touchDataEnabled || gt911Addr == 0) return false;
+  if (BoardConfig::ACTIVE.touch.controller != BoardConfig::TouchController::Gt911) return false;
+  uint8_t status = 0;
+  return gt911ReadReg(0x814E, &status, 1) && (status & 0x80);
+#else
+  return false;
+#endif
+}
+
 bool InputManager::isTouchPressed() const { return touchPressed; }
 bool InputManager::wasTouchPressed() const { return touchPressedEvent && !touchMultiContactSequence; }
 bool InputManager::wasTouchReleased() const {
