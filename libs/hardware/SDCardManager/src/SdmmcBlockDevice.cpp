@@ -14,7 +14,7 @@
 
 namespace freeink {
 
-bool SdmmcBlockDevice::begin(const BoardConfig::SdmmcPins& pins) {
+bool SdmmcBlockDevice::begin(const BoardConfig::SdmmcPins& pins, const bool cardUnpowered) {
   if (pins.busWidth == 0) return false;
   // The sleep path may hold the bus pads (Picco); a held pad ignores the slot setup.
   for (const int8_t pin : {pins.clk, pins.cmd, pins.d0, pins.d1, pins.d2, pins.d3}) {
@@ -112,8 +112,12 @@ bool SdmmcBlockDevice::begin(const BoardConfig::SdmmcPins& pins) {
   esp_err_t mountErr = ESP_FAIL;
   for (int attempt = 0; attempt < 4; attempt++) {
     if (sdPwr >= 0 && BoardConfig::ACTIVE.sd.powerCycleOnMount) {
-      digitalWrite(sdPwr, HIGH);
-      delay(80);
+      const uint32_t sinceBoot = millis();
+      const uint32_t offMs = attempt == 0 && cardUnpowered ? (sinceBoot < 80 ? 80 - sinceBoot : 0) : 80;
+      if (offMs > 0) {
+        digitalWrite(sdPwr, HIGH);
+        delay(offMs);
+      }
       digitalWrite(sdPwr, LOW);  // run with the enable held LOW
       delay(120);
     } else if (sdPwr >= 0) {

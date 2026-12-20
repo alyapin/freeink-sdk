@@ -11,14 +11,27 @@
 #if FREEINK_DEVICE_PAPERMONO
 #include <PaperMonoBoard.h>
 #endif
+#if FREEINK_SD_SDMMC
+#include <esp_attr.h>
+#include <esp_system.h>
+#endif
 
 SDCardManager SDCardManager::instance;
 
 #if FREEINK_SD_SDMMC
+namespace {
+// Set by shutdown(). The sleep path then holds the SD enable off
+// (PowerManager::powerDownRailsForSleep), so a deep-sleep wake finds the card unpowered.
+constexpr uint32_t CARD_OFF_FOR_SLEEP = 0x5D0FF51E;
+RTC_NOINIT_ATTR uint32_t cardOffForSleep;
+}  // namespace
+
 SDCardManager::SDCardManager() {}
 
 bool SDCardManager::begin() {
   if (initialized) return true;
+  const bool cardUnpowered = cardOffForSleep == CARD_OFF_FOR_SLEEP && esp_reset_reason() == ESP_RST_DEEPSLEEP;
+  cardOffForSleep = 0;
 #if FREEINK_DEVICE_METALIO_EINK4
   if (BoardConfig::isMetalioEInk4() && !freeink::metalio::ensureBooted()) return false;
 #endif
@@ -48,7 +61,7 @@ bool SDCardManager::begin() {
       return false;
     }
   }
-  if (!_dev->begin(BoardConfig::ACTIVE.sdmmc)) {
+  if (!_dev->begin(BoardConfig::ACTIVE.sdmmc, cardUnpowered)) {
     if (Serial) Serial.printf("[%lu] [SD] SDMMC init failed\n", millis());
     initialized = false;
     cachedTotalBytes = 0;
@@ -114,6 +127,7 @@ void SDCardManager::shutdown() {
   cachedTotalBytes = 0;
   cachedUsedBytes = 0;
   cachedUsedBytesValid = false;
+  cardOffForSleep = CARD_OFF_FOR_SLEEP;
 }
 #else
 SDCardManager::SDCardManager() : sd() {}
